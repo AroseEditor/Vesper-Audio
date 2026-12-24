@@ -208,6 +208,15 @@ fn write_prop(id: &str, key: &PROPERTYKEY, value: &PROPVARIANT) -> Result<Value,
     Ok(json!({ "ok": true }))
 }
 
+pub fn set_default(id: &str) -> Result<Value, String> {
+    let p = policy()?;
+    let w = wide(id);
+    for role in [eConsole, eMultimedia, eCommunications] {
+        unsafe { p.SetDefaultEndpoint(PCWSTR(w.as_ptr()), role) }.ok().map_err(|e| e.message())?;
+    }
+    Ok(json!({ "ok": true }))
+}
+
 pub fn set_listen(id: &str, on: bool) -> Result<Value, String> {
     write_prop(id, &KEY_LISTEN, &PROPVARIANT::from(on))
 }

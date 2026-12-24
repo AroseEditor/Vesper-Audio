@@ -9,7 +9,7 @@ use std::env;
 use std::fs;
 
 fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
-    let at = args.iter().position(|a| a == name)?;
+    let at = args.iter().rposition(|a| a == name)?;
     args.remove(at);
     if at < args.len() { Some(args.remove(at)) } else { None }
 }
@@ -23,6 +23,7 @@ fn run(args: &[String]) -> Result<Value, String> {
     match need(args, 0)? {
         "list" => audio::list(),
         "volume" => audio::set_volume(need(args, 1)?, need(args, 2)?.parse::<f32>().map_err(|e| e.to_string())?),
+        "set-default" => audio::set_default(need(args, 1)?),
         "mute" => audio::set_mute(need(args, 1)?, need(args, 2)? == "1"),
         "listen" => audio::set_listen(need(args, 1)?, need(args, 2)? == "1"),
         "sysfx" => audio::set_sysfx(need(args, 1)?, need(args, 2)? == "1"),
