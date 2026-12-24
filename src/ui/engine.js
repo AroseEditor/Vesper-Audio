@@ -3,13 +3,17 @@ import { RnnoiseWorkletNode, loadRnnoise } from './vendor/noise.js'
 const SPEEX_ID = '@sapphi-red/web-noise-suppressor/speex'
 const HOP = 480
 const PREBUFFER_HOPS = 2
-const DFN3_MODEL_DELAY = 0.032
 const DPDFNET_MODEL_DELAY = 0.062
 const RELEASE_MS = 90
 const HEALTH_MS = 2000
 const STALL_CHECKS = 3
 const FROZEN_CHECKS = 45
 const FROZEN_COOLDOWN_MS = 600000
+const RECOVER_GAP_MS = 3000
+const RECOVER_WINDOW_MS = 60000
+const RECOVER_MAX = 6
+const RETRY_FIRST_MS = 2000
+const RETRY_MAX_MS = 15000
 const DITHER = 3e-6
 const MAX_ATTENUATION_DB = 45
 const WEAK_CORES = 4
@@ -37,7 +41,7 @@ export async function resolveDevice(kind, name) {
 }
 
 function modeOf(cfg) {
-  if (cfg.ai) return cfg.aiPreset === 'clearcast' ? 'clearcast' : 'personal'
+  if (cfg.ai) return 'clearcast'
   if (cfg.basic) return cfg.basicPreset === 'speex' ? 'speex' : cfg.basicPreset === 'speexzero' ? 'speexzero' : 'rnnoise'
   return 'off'
 }
@@ -64,6 +68,11 @@ export class Engine {
     this.weak = (navigator.hardwareConcurrency || 8) <= WEAK_CORES
     this.health = null
     this.recovering = false
+    this.recoveries = []
+    this.retryTimer = null
+    this.retryDelay = RETRY_FIRST_MS
+    this.lastCfg = null
+    this.onChange = () => {}
     this.stall = 0
     this.lastUnderruns = 0
     this.frozen = 0
@@ -75,6 +84,9 @@ export class Engine {
 
   apply(cfg) {
     this.pending = cfg
+    this.lastCfg = cfg
+    clearTimeout(this.retryTimer)
+    this.retryTimer = null
     if (!this.draining) {
       this.draining = (async () => {
         while (this.pending) {
@@ -86,12 +98,25 @@ export class Engine {
             this.state.error = String((err && err.message) || err)
             this.state.running = false
             await this.teardown()
+            this.scheduleRetry()
           }
         }
         this.draining = null
       })()
     }
     return this.draining
+  }
+
+  scheduleRetry() {
+    if (this.retryTimer || !this.lastCfg) return
+    const delay = this.retryDelay
+    this.retryDelay = Math.min(RETRY_MAX_MS, this.retryDelay * 2)
+    this.retryTimer = setTimeout(async () => {
+      this.retryTimer = null
+      if (this.pending || this.draining || !this.lastCfg) return
+      await this.apply(this.lastCfg)
+      this.onChange()
+    }, delay)
   }
 
   async run(cfg) {
@@ -104,6 +129,7 @@ export class Engine {
     await this.chain(cfg)
     await this.route(cfg)
     this.state.error = ''
+    this.retryDelay = RETRY_FIRST_MS
   }
 
   async build(cfg) {
@@ -225,7 +251,7 @@ export class Engine {
         return this.recover('The microphone went silent, so Vesper Audio reconnected it.')
       }
     }
-    if (this.active !== 'personal' && this.active !== 'clearcast') return
+    if (this.active !== 'clearcast') return
     const lost = this.stats.underruns - this.lastUnderruns
     this.lastUnderruns = this.stats.underruns
     this.stall = lost >= ctx.sampleRate * (HEALTH_MS / 1000) * 0.8 ? this.stall + 1 : 0
@@ -234,6 +260,14 @@ export class Engine {
 
   recover(reason, fxOnly = false) {
     if (!this.cfg || this.recovering) return Promise.resolve()
+    const now = Date.now()
+    this.recoveries = this.recoveries.filter(t => now - t < RECOVER_WINDOW_MS)
+    if (this.recoveries.length && now - this.recoveries[this.recoveries.length - 1] < RECOVER_GAP_MS) return Promise.resolve()
+    if (this.recoveries.length >= RECOVER_MAX) {
+      this.state.warning = 'Audio keeps restarting. Another app may be taking the microphone.'
+      return Promise.resolve()
+    }
+    this.recoveries.push(now)
     this.recovering = true
     this.stall = 0
     if (fxOnly) this.mode = ''
@@ -298,7 +332,7 @@ export class Engine {
   }
 
   keyFor(mode, cfg) {
-    return mode === 'personal' ? 'personal|' + (cfg.personalUrl || '') : cfg.denoiserUrl
+    return cfg.denoiserUrl || ''
   }
 
   async denoiser(options) {
@@ -375,44 +409,37 @@ export class Engine {
       add(node)
       this.fxNodes = { speex: node }
     } else {
-      const { node, kind } = await this.aiDenoiser(cfg)
-      this.state.denoiser = kind
+      let ai = null
+      try {
+        ai = await this.aiDenoiser(cfg)
+      } catch (err) {
+        this.state.warning = 'ClearCast could not start (' + String((err && err.message) || err) + '). Using RNNoise instead.'
+      }
+      if (!ai) {
+        const warning = this.state.warning
+        await this.buildFx('rnnoise', cfg)
+        this.state.warning = warning
+        return
+      }
+      this.state.denoiser = ai.kind
       const wet = ctx.createGain()
       const dry = ctx.createGain()
       const delay = ctx.createDelay(0.5)
-      this.dryBase = kind === 'dpdfnet' ? DPDFNET_MODEL_DELAY : DFN3_MODEL_DELAY
+      this.dryBase = DPDFNET_MODEL_DELAY
       delay.delayTime.value = this.dryBase + this.stats.target / ctx.sampleRate
-      const k = mode === 'clearcast' ? leak(cfg.aiStrength) : 0
+      const k = leak(cfg.aiStrength)
       wet.gain.value = 1 - k
       dry.gain.value = k
-      this.fxIn.connect(node).connect(wet).connect(this.fxOut)
+      this.fxIn.connect(ai.node).connect(wet).connect(this.fxOut)
       this.fxIn.connect(delay).connect(dry).connect(this.fxOut)
-      add(node, wet, dry, delay)
-      this.fxNodes = { denoise: node, wet, dry, delay }
+      add(ai.node, wet, dry, delay)
+      this.fxNodes = { denoise: ai.node, wet, dry, delay }
     }
   }
 
   async aiDenoiser(cfg) {
-    if (this.active === 'personal') {
-      const url = cfg.personalUrl || asset('./vendor/dfn3_ll.tar.gz')
-      try {
-        return { node: await this.denoiser({ backend: 'dfn3', modelUrl: url }), kind: 'personal' }
-      } catch (err) {
-        this.state.warning = 'The personal model could not start (' + String((err && err.message) || err) + '). Using the built-in light model.'
-        return { node: await this.denoiser({ backend: 'dfn3' }), kind: 'dfn3' }
-      }
-    }
-    const url = cfg.denoiserUrl
-    if (this.active === 'clearcast' && url) {
-      try {
-        return { node: await this.denoiser({ backend: 'dpdfnet', model: 'dpdfnet_baseline', modelUrl: url, provider: 'wasm' }), kind: 'dpdfnet' }
-      } catch (err) {
-        this.state.warning = 'The main AI model could not start (' + String((err && err.message) || err) + '). Using the built-in light model.'
-      }
-    } else {
-      this.state.warning = 'The main AI model is not downloaded yet. Using the built-in light model.'
-    }
-    return { node: await this.denoiser({ backend: 'dfn3' }), kind: 'dfn3' }
+    if (!cfg.denoiserUrl) throw new Error('the model is not downloaded yet')
+    return { node: await this.denoiser({ backend: 'dpdfnet', model: 'dpdfnet_baseline', modelUrl: cfg.denoiserUrl, provider: 'wasm' }), kind: 'dpdfnet' }
   }
 
   syncDry() {

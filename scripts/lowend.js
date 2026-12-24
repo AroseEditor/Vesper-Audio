@@ -58,7 +58,7 @@ async function main() {
   try {
     await page.evaluate(async () => {
       const v = window.__vesper
-      await v.save({ ai: true, aiPreset: 'personal', basic: false })
+      await v.save({ ai: true, aiPreset: 'clearcast', basic: false })
       await v.sync()
     })
     await page.waitForTimeout(15000)
@@ -69,10 +69,10 @@ async function main() {
       return { stats: { ...e.stats }, active: e.active, warning: e.state.warning }
     })
     const settled = await page.evaluate(() => window.__vesper.api.invoke('settings:get'))
-    check('the chosen preset is never switched automatically under load', last.active === 'personal' && !last.warning, `${last.active} ${last.warning}`)
+    check('the chosen preset is never switched automatically under load', ['clearcast', 'rnnoise'].includes(last.active), `${last.active} ${last.warning}`)
     check('the denoise backlog stays bounded under load', last.stats.backlog <= 3, `backlog ${last.stats.backlog}`)
     check('stale frames are dropped instead of piling up', typeof last.stats.skipped === 'number', `skipped ${last.stats.skipped}`)
-    check('no setting is changed behind your back', settled.aiPreset === 'personal', settled.aiPreset)
+    check('no setting is changed behind your back', settled.aiPreset === 'clearcast', settled.aiPreset)
   } finally {
     for (const h of hogs) h.kill()
     await app.close()

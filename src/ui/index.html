@@ -39,19 +39,10 @@
         <div class="card">
           <div class="row">
             <label class="check"><input type="checkbox" id="ai-on"><span class="box"><span data-icon="check" data-size="16"></span></span><span class="title">AI Noise Cancellation</span></label>
-            <div class="inline-select"><span class="muted">Preset:</span>
-              <div class="select" data-select="ai-preset">
-                <button class="select-btn" type="button"><span class="select-text" id="ai-preset-text">Custom</span><span data-icon="chevron" data-size="18"></span></button>
-                <div class="menu" hidden>
-                  <button class="menu-item" data-value="custom"><b>Custom</b><small>Speak a paragraph once and the AI learns your voice. It keeps your voice and laughs and drops everything else.</small></button>
-                  <button class="menu-item" data-value="clearcast"><b>ClearCast</b><small>Studio-grade AI speech cleanup in the style of SteelSeries Sonar. Strength is adjustable.</small></button>
-                </div>
-              </div>
-            </div>
+            <span class="muted">ClearCast: studio-grade AI speech cleanup. Adds about 90 ms.</span>
           </div>
           <div class="sub" id="ai-sub">
-            <div id="ai-custom-note" class="note"><span data-icon="mic" data-size="18"></span><span id="voice-status">Custom is best and needs no slider.</span><button class="btn small" id="voice-enroll" type="button">Record voice</button></div>
-            <div id="ai-strength-row" class="slider-row" hidden><span class="muted">Strength</span><input type="range" id="ai-strength" min="0" max="100" step="1"><output id="ai-strength-out">80%</output></div>
+            <div id="ai-strength-row" class="slider-row"><span class="muted">Strength</span><input type="range" id="ai-strength" min="0" max="100" step="1"><output id="ai-strength-out">80%</output></div>
           </div>
         </div>
 
@@ -165,7 +156,6 @@
         <div class="card row"><span class="title">Audio problems? Save a 30 second diagnostic recording</span><button class="btn" id="set-diag" type="button">Record diagnostic</button></div>
         <div class="card row"><span class="title" id="update-text">Updates</span><span class="btn-group"><button class="btn" id="set-update" type="button">Check for updates</button></span></div>
         <div class="card row"><span class="title">Re-Download Audio Drivers and Setup them?</span><span class="btn-group"><button class="btn" id="set-driver" type="button">Click to Re-init and Setup</button><button class="btn" id="set-own" type="button">Fallback driver</button><button class="btn" id="set-uninstall" type="button">Uninstall</button></span></div>
-        <div class="card row"><span class="title" id="set-voice-text">Personal voice model</span><span class="btn-group"><button class="btn" id="set-voice" type="button">Train my voice</button><button class="btn" id="set-voice-remove" type="button" hidden>Delete</button></span></div>
         <div id="set-link-root"></div>
         <div class="card row">
           <span class="title">Virtual mic output</span>

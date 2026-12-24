@@ -58,7 +58,6 @@ async function modes(page) {
     ['rnnoise', { ai: false, basic: true, basicPreset: 'rnnoise' }, 10],
     ['speex', { ai: false, basic: true, basicPreset: 'speex', speexDb: -40 }, 8],
     ['speexzero', { ai: false, basic: true, basicPreset: 'speexzero', speexDb: -40 }, 6],
-    ['personal', { ai: true, aiPreset: 'personal', basic: false }, 10],
     ['clearcast', { ai: true, aiPreset: 'clearcast', aiStrength: 100, basic: false }, 10]
   ]
   for (const [name, patch, need] of list) {
@@ -340,13 +339,13 @@ async function main() {
   })
   check('closing hides to tray', hidden)
   check('engine survives hidden window', await page.evaluate(() => window.__vesper.engine.state.running))
-  const personal = await page.evaluate(async () => {
+  const ai = await page.evaluate(async () => {
     const v = window.__vesper
-    await v.save({ ai: true, aiPreset: 'personal', basic: false })
+    await v.save({ ai: true, aiPreset: 'clearcast', basic: false })
     await v.sync()
-    return { active: v.engine.active, denoiser: v.engine.state.denoiser, warning: v.engine.state.warning }
+    return { active: v.engine.active, running: v.engine.state.running, warning: v.engine.state.warning }
   })
-  check('personal model starts with the built-in zero lookahead model', personal.active === 'personal' && personal.denoiser === 'personal' && !personal.warning, JSON.stringify(personal))
+  check('AI mode runs ClearCast or falls back to RNNoise without stopping', ['clearcast', 'rnnoise'].includes(ai.active) && ai.running, JSON.stringify(ai))
   check('no page errors', errors.length === 0, errors.join(' | '))
   await page.evaluate(() => window.__vesper.save({ closeToTray: false }))
   await new Promise(res => setTimeout(res, 400))

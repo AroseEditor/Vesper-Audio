@@ -17,20 +17,13 @@ const invokes = new Set([
   'driver:uninstall',
   'sounds:add',
   'sounds:remove',
-  'voice:wav',
-  'voice:list',
-  'voice:wipe',
   'diag:save',
   'diag:open',
-  'trainer:status',
-  'trainer:start',
-  'trainer:cancel',
-  'trainer:use',
-  'trainer:remove',
   'app:relaunch',
   'app:settings',
   'system:restart',
   'model:ensure',
+  'device:default',
   'app:info',
   'app:repo',
   'app:quit',
@@ -53,7 +46,7 @@ const invokes = new Set([
   'app:log'
 ])
 
-const events = new Set(['driver:progress', 'model:progress', 'app:shown', 'app:hidden', 'update:status', 'app:wake', 'trainer:progress', 'link:event', 'link:pcm', 'link:failed', 'display:progress'])
+const events = new Set(['driver:progress', 'model:progress', 'app:shown', 'app:hidden', 'update:status', 'app:wake', 'link:event', 'link:pcm', 'link:failed', 'display:progress'])
 
 contextBridge.exposeInMainWorld('vesper', {
   invoke: (channel, ...args) =>

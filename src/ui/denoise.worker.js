@@ -10,16 +10,6 @@ async function bytesOf(url) {
   return new Uint8Array(await res.arrayBuffer())
 }
 
-async function createDfn3(msg) {
-  const mod = await import('./vendor/df.js')
-  await mod.default(vendor('df_bg.wasm'))
-  const state = mod.df_create(await bytesOf(msg.modelUrl || vendor('dfn3.tar.gz')), 100)
-  return {
-    hop: mod.df_get_frame_length(state),
-    process: async frame => mod.df_process_frame(state, frame)
-  }
-}
-
 async function createDpdf(msg) {
   const ort = await import(msg.provider === 'webgpu' ? './vendor/ort.webgpu.min.mjs' : './vendor/ort.min.mjs')
   ort.env.wasm.wasmPaths = vendor('')
@@ -40,7 +30,7 @@ self.onmessage = async e => {
   const msg = e.data
   if (msg.type !== 'init') return
   try {
-    const engine = msg.backend === 'dfn3' ? await createDfn3(msg) : await createDpdf(msg)
+    const engine = await createDpdf(msg)
     const queue = []
     const times = []
     let busy = false

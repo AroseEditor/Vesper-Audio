@@ -10,7 +10,7 @@ const defaults = {
   monitorId: '',
   monitor: false,
   ai: false,
-  aiPreset: 'personal',
+  aiPreset: 'clearcast',
   aiStrength: 100,
   basic: false,
   basicPreset: 'rnnoise',
@@ -24,12 +24,13 @@ const defaults = {
   gains: {},
   boardVolume: 100,
   sounds: [],
-  personal: null,
   phoneName: '',
   displayQuality: 'low',
   displayMonitor: '',
   driverVersion: null,
-  setupDone: false
+  setupDone: false,
+  pendingReboot: 0,
+  lastOutputId: ''
 }
 
 let file = ''
@@ -40,8 +41,8 @@ function load() {
   file = path.join(app.getPath('userData'), 'settings.json')
   try {
     data = { ...defaults, ...JSON.parse(fs.readFileSync(file, 'utf8')) }
-    if (data.aiPreset !== 'clearcast') data.aiPreset = 'personal'
-    for (const k of ['voiceSensitivity', 'voiceSamples', 'voiceprints']) delete data[k]
+    data.aiPreset = 'clearcast'
+    for (const k of ['voiceSensitivity', 'voiceSamples', 'voiceprints', 'personal']) delete data[k]
   } catch {
     data = { ...defaults }
   }
@@ -58,7 +59,7 @@ function flush() {
 }
 
 function set(patch) {
-  Object.assign(data, patch)
+  for (const key of Object.keys(patch || {})) if (key in defaults) data[key] = patch[key]
   clearTimeout(timer)
   timer = setTimeout(flush, 150)
   return data
