@@ -1,17 +1,14 @@
 import { hydrate, icon } from './icons.js'
 import { Engine } from './engine.js'
 import { h, $ } from './dom.js'
-import { Personal } from './personal.js'
 import { Diag } from './diag.js'
 import { Phones } from './phones.js'
 
 const api = window.vesper
 const engine = new Engine()
-let personal = null
 let diag = null
 let phones = null
 
-const PRESET_LABEL = { personal: 'Personal', clearcast: 'ClearCast' }
 const GATE_HINT = 'Silences your microphone while you are quieter than the threshold.'
 const BASIC_LABEL = { speex: 'Speex', speexzero: 'Speex zero latency', rnnoise: 'RNNoise' }
 
@@ -78,7 +75,6 @@ function engineConfig() {
     loudDb: s.loudDb,
     monitor: s.monitor,
     boardVolume: s.boardVolume,
-    personalUrl: personal ? personal.url() : '',
     denoiserUrl: state.denoiserUrl
   }
 }
@@ -109,14 +105,14 @@ function refreshEngineNotice() {
 
 async function prepare() {
   const s = state.settings
-  if (!s.ai || s.aiPreset !== 'clearcast' || state.denoiserUrl) return
+  if (!s.ai || state.denoiserUrl) return
   try {
     notice('voice', { text: 'Downloading the AI model' })
     state.denoiserUrl = await api.invoke('model:ensure', 'denoiser')
     notice('voice', null)
   } catch (err) {
     state.denoiserUrl = ''
-    notice('voice', { text: 'The AI model could not be downloaded, using the built-in light model: ' + reason(err) })
+    notice('voice', { text: 'The AI model could not be downloaded, using RNNoise for now: ' + reason(err) })
   }
 }
 
@@ -230,13 +226,6 @@ function renderDevices() {
   )
 }
 
-async function pickPreset(v) {
-  closeMenus()
-  await save({ aiPreset: v })
-  renderHome()
-  sync()
-}
-
 function renderHome() {
   const s = state.settings
   $('ai-on').checked = s.ai
@@ -244,23 +233,9 @@ function renderHome() {
   $('basic-on').disabled = s.ai
   $('basic-hint').hidden = !s.ai
   $('monitor-on').checked = s.monitor
-  $('ai-preset-text').textContent = PRESET_LABEL[s.aiPreset] || 'Personal'
-  menuItems(
-    document.querySelector('[data-select="ai-preset"] .menu'),
-    [
-      { value: 'personal', label: 'Personal', tag: 'about 45 ms', small: 'A model that is fine-tuned on your own voice, on this PC. No lookahead, so it is the lowest delay a neural model allows. Works right away and gets better when you train it.' },
-      { value: 'clearcast', label: 'ClearCast', small: 'Studio-grade AI speech cleanup. Best sound, but it adds about 90 ms of delay. Strength is adjustable.' }
-    ],
-    s.aiPreset,
-    pickPreset
-  )
-  $('ai-custom-note').hidden = s.aiPreset === 'clearcast'
-  $('ai-strength-row').hidden = s.aiPreset !== 'clearcast'
   $('ai-strength').value = s.aiStrength
   $('ai-strength-out').textContent = s.aiStrength + '%'
   fill($('ai-strength'))
-  $('voice-status').textContent = personal.note()
-  $('voice-enroll').textContent = personal.button()
   $('basic-preset-text').textContent = BASIC_LABEL[s.basicPreset] || 'RNNoise'
   menuItems(
     document.querySelector('[data-select="basic-preset"] .menu'),
@@ -408,9 +383,6 @@ function renderSettings() {
   $('set-tray').checked = state.settings.closeToTray
   renderUpdate()
   $('version').textContent = 'Vesper Audio ' + state.info.version + (vacOut() && vacIn() ? '  |  Vesper Audio Cable ready' : '')
-  $('set-voice-text').textContent = personal.note()
-  $('set-voice').textContent = personal.button()
-  $('set-voice-remove').hidden = !personal.model()
   if (phones) phones.renderSettings()
 }
 
@@ -440,6 +412,23 @@ function renderDriverNotice() {
   notice('driver', { text: 'Vesper Audio Cable is not installed. Other apps cannot hear Vesper Audio until it is.', label: 'Install', action: () => installDriver() })
 }
 
+async function guardOutput() {
+  if (state.info.testMode) return
+  const renders = state.devices.filter(d => d.flow === 'render')
+  const real = renders.filter(d => !d.vac)
+  const current = renders.find(d => d.isDefault)
+  if (!current || !real.length) return
+  if (!renders.some(d => d.vac && (d.isDefault || d.isDefaultComm))) {
+    if (!current.vac && state.settings.lastOutputId !== current.id) await save({ lastOutputId: current.id })
+    return
+  }
+  const target = real.find(d => d.id === state.settings.lastOutputId) || real[0]
+  try {
+    await api.invoke('device:default', target.id)
+    state.devicesKey = ''
+  } catch {}
+}
+
 async function refreshDevices() {
   let next
   try {
@@ -453,6 +442,7 @@ async function refreshDevices() {
   if (key === state.devicesKey) return
   state.devicesKey = key
   state.devices = next
+  await guardOutput()
   renderAll()
   brandCable()
 }
@@ -827,7 +817,6 @@ function bindControls() {
       sync()
     })
   }
-  $('voice-enroll').addEventListener('click', () => personal.open())
   $('add-phone').addEventListener('click', () => phones.openAdd())
 
   let levelTimer = null
@@ -884,9 +873,7 @@ function bindControls() {
   $('set-own').addEventListener('click', () => installOwnDriver())
   $('set-update').addEventListener('click', () => api.invoke('update:act'))
   $('set-uninstall').addEventListener('click', () => uninstallDriver())
-  $('set-voice').addEventListener('click', () => personal.open())
   $('set-diag').addEventListener('click', () => diag.run())
-  $('set-voice-remove').addEventListener('click', () => personal.remove())
   $('set-repo').addEventListener('click', () => api.invoke('app:repo'))
 }
 
@@ -909,13 +896,13 @@ async function boot() {
   hydrate()
   state.info = await api.invoke('app:info')
   state.settings = await api.invoke('settings:get')
-  personal = new Personal({ api, engine, state, dialog, closeDialog, notice, save, sync, reason, renderAll })
   diag = new Diag({ api, engine, dialog, closeDialog, reason })
   phones = new Phones({ api, engine, state, dialog, closeDialog, notice, save, sync, reason, renderAll })
   if (state.settings.speexDb > 0) await save({ speexDb: -state.settings.speexDb })
   bindMenus()
   bindControls()
   engine.onSoundEnd = () => renderBoard()
+  engine.onChange = () => refreshEngineNotice()
   api.on('app:hidden', () => (state.hidden = true))
   api.on('app:wake', () => engine.recover('Windows woke up, so Vesper Audio restarted the audio.'))
   state.update = await api.invoke('update:status').catch(() => null)
@@ -923,7 +910,7 @@ async function boot() {
     state.update = s
     renderUpdate()
   })
-  if (state.info.testMode) window.__vesper = { engine, state, api, personal, phones, installDriver, installOwnDriver, uninstallDriver, save, sync, refreshDevices, config: engineConfig }
+  if (state.info.testMode) window.__vesper = { engine, state, api, phones, installDriver, installOwnDriver, uninstallDriver, save, sync, refreshDevices, config: engineConfig }
   await phones.init()
   await refreshDevices()
   state.driver = await api.invoke('driver:status').catch(() => null)
@@ -937,7 +924,7 @@ async function boot() {
   })
   setInterval(() => {
     if (!state.hidden) refreshDevices()
-  }, 4000)
+  }, 10000)
   api.on('app:shown', () => {
     state.hidden = false
     refreshDevices()

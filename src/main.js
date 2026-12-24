@@ -10,7 +10,6 @@ const winaudio = require('./winaudio')
 const driver = require('./driver')
 const models = require('./models')
 const updater = require('./updater')
-const trainer = require('./trainer')
 const core = require('./core')
 const apk = require('./apk')
 const vdd = require('./display')
@@ -25,6 +24,17 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 if (testMode && process.env.VESPER_USER_DATA) app.setPath('userData', process.env.VESPER_USER_DATA)
+app.disableHardwareAcceleration()
+
+function crashLog(text) {
+  try {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true })
+    fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), new Date().toISOString() + ' ' + text + '\n')
+  } catch {}
+}
+
+process.on('uncaughtException', err => crashLog('uncaught ' + ((err && err.stack) || err)))
+process.on('unhandledRejection', err => crashLog('rejection ' + ((err && err.stack) || err)))
 if (!app.requestSingleInstanceLock() && !testMode) app.quit()
 store.load()
 app.commandLine.appendSwitch('disable-renderer-backgrounding')
@@ -38,7 +48,7 @@ function raisePriority() {
     const audio = m.type === 'Tab' || (m.serviceName || '').toLowerCase().includes('audio')
     if (!audio || raised.has(m.pid)) continue
     try {
-      os.setPriority(m.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL)
+      os.setPriority(m.pid, os.constants.priority.PRIORITY_HIGH)
       raised.add(m.pid)
     } catch {}
   }
@@ -93,6 +103,14 @@ function createWindow() {
   })
   for (const [event, visible] of [['show', true], ['restore', true], ['hide', false], ['minimize', false]]) win.on(event, () => announceVisibility(visible))
   win.webContents.on('did-finish-load', () => announceVisibility(win.isVisible() && !win.isMinimized()))
+  win.webContents.on('render-process-gone', (_, details) => {
+    crashLog('renderer gone ' + details.reason)
+    if (quitting || !win || win.isDestroyed()) return
+    setTimeout(() => {
+      if (win && !win.isDestroyed()) win.webContents.reload()
+    }, 800)
+  })
+  win.webContents.on('unresponsive', () => crashLog('renderer unresponsive'))
   win.on('close', e => {
     if (!quitting && store.get().closeToTray) {
       e.preventDefault()
@@ -176,17 +194,6 @@ function handleIpc() {
     fs.rmSync(path.join(soundsDir(), path.basename(id) + '.mp3'), { force: true })
     return store.set({ sounds: store.get().sounds.filter(s => s.id !== id) }).sounds
   })
-  ipcMain.handle('trainer:status', () => trainer.status())
-  ipcMain.handle('trainer:start', (_, options) => {
-    trainer.start(options, s => win && !win.isDestroyed() && win.webContents.send('trainer:progress', s))
-    return trainer.status()
-  })
-  ipcMain.handle('trainer:cancel', () => trainer.cancel())
-  ipcMain.handle('trainer:use', () => trainer.useCandidate())
-  ipcMain.handle('trainer:remove', () => trainer.remove())
-  ipcMain.handle('voice:wav', (_, meta, bytes) => trainer.saveWav(meta, bytes))
-  ipcMain.handle('voice:list', () => trainer.listVoice())
-  ipcMain.handle('voice:wipe', () => trainer.wipeVoice())
   ipcMain.handle('diag:save', (_, name, bytes) => {
     const dir = path.join(app.getPath('documents'), 'Vesper Audio Diagnostics')
     fs.mkdirSync(dir, { recursive: true })
@@ -227,7 +234,13 @@ function handleIpc() {
     return result
   })
   ipcMain.handle('display:detach', () => releaseDisplay())
-  ipcMain.handle('display:mode', (_, device, width, height, rate) => winaudio.vddMode(String(device), Number(width), Number(height), Number(rate) || 0))
+  ipcMain.handle('display:mode', (_, device, width, height, rate) => {
+    if (!/^\\\\\.\\DISPLAY\d{1,3}$/.test(String(device))) return Promise.reject(new Error('invalid display'))
+    const size = [width, height].map(Number)
+    if (size.some(n => !Number.isInteger(n) || n < 200 || n > 16384)) return Promise.reject(new Error('invalid size'))
+    return winaudio.vddMode(String(device), size[0], size[1], Math.max(0, Math.min(1000, Math.round(Number(rate)) || 0)))
+  })
+  ipcMain.handle('device:default', (_, id) => winaudio.setDefault(String(id)))
   ipcMain.handle('firewall:status', () => winaudio.firewallStatus(core.programs()).catch(() => ({ ok: false, allowed: false })))
   ipcMain.handle('firewall:allow', () => winaudio.firewallAdd(core.programs()))
   ipcMain.handle('apk:stop', () => apk.stop())
@@ -277,6 +290,7 @@ app.on('before-quit', () => {
   store.flush()
 })
 app.on('window-all-closed', () => app.quit())
+app.on('child-process-gone', (_, details) => crashLog('child gone ' + details.type + ' ' + details.reason))
 
 app.whenReady().then(() => {
   app.setAppUserModelId('com.ayushue5.vesperaudio')
