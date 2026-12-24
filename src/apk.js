@@ -11,6 +11,7 @@ const OPEN_MS = 10 * 60 * 1000
 let server = null
 let timer = null
 let info = null
+let starting = null
 
 function apkPath() {
   if (process.env.VESPER_APK) return process.env.VESPER_APK
@@ -46,9 +47,10 @@ function start() {
     timer = setTimeout(stop, OPEN_MS)
     return Promise.resolve(info)
   }
+  if (starting) return starting
   const bytes = fs.readFileSync(file)
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex')
-  return new Promise((resolve, reject) => {
+  starting = new Promise((resolve, reject) => {
     server = http.createServer((req, res) => {
       if (req.method === 'GET' && req.url && req.url.split('?')[0] === '/' + NAME) {
         res.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': bytes.length, 'Content-Disposition': `attachment; filename="${NAME}"` })
@@ -58,14 +60,20 @@ function start() {
         res.end()
       }
     })
-    server.on('error', reject)
+    server.on('error', err => {
+      server = null
+      reject(err)
+    })
     server.listen(0, '0.0.0.0', () => {
       const port = server.address().port
       info = { available: true, urls: addresses().map(ip => `http://${ip}:${port}/${NAME}`), sha256, size: bytes.length }
       timer = setTimeout(stop, OPEN_MS)
       resolve(info)
     })
+  }).finally(() => {
+    starting = null
   })
+  return starting
 }
 
 module.exports = { start, stop, apkPath }

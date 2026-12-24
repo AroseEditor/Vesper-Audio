@@ -2,12 +2,38 @@ use super::*;
 
 type Tls = StreamOwned<ServerConnection, TcpStream>;
 
+const MAX_CONNECTIONS: usize = 24;
+static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+
+struct Slot;
+
+impl Slot {
+    fn take() -> Option<Slot> {
+        if ACTIVE.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+            ACTIVE.fetch_sub(1, Ordering::SeqCst);
+            return None;
+        }
+        Some(Slot)
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        ACTIVE.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 pub(super) fn accept_loop(inner: Arc<Inner>, listener: TcpListener) {
     while !inner.stop.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, peer)) => {
+                let slot = match Slot::take() {
+                    Some(s) => s,
+                    None => continue,
+                };
                 let inner = inner.clone();
                 thread::spawn(move || {
+                    let _slot = slot;
                     let registered = Arc::new(AtomicBool::new(false));
                     let result = serve(inner.clone(), stream, peer, registered.clone());
                     if let Err(e) = result {
@@ -106,6 +132,9 @@ fn serve(inner: Arc<Inner>, tcp: TcpStream, peer: SocketAddr, registered: Arc<At
         .map(|a| a.iter().filter_map(|v| v.as_str()).filter(|s| *s == "mic" || *s == "display").map(String::from).collect())
         .unwrap_or_default();
     let known = inner.store.lock().unwrap().by_fp(&fp_hex).cloned();
+    if known.is_none() && inner.store.lock().unwrap().list.iter().any(|p| p.id == hello_id) {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "that phone id belongs to another phone"));
+    }
     let id = known.as_ref().map(|k| k.id.clone()).unwrap_or(hello_id.clone());
     let mut server_nonce = [0u8; 16];
     rand::thread_rng().fill_bytes(&mut server_nonce);

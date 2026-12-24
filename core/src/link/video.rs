@@ -10,11 +10,13 @@ const RING: usize = 64;
 fn display_exe() -> PathBuf {
     let name = if cfg!(windows) { "vesper-display.exe" } else { "vesper-display" };
     let own = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
-    let beside = own.join(name);
-    if beside.exists() {
-        return beside;
+    for dir in own.ancestors().take(6) {
+        let candidate = dir.join(name);
+        if candidate.exists() {
+            return candidate;
+        }
     }
-    own.parent().map(|p| p.join(name)).unwrap_or(beside)
+    own.join(name)
 }
 
 fn number(params: &Value, key: &str, default: u64) -> u64 {

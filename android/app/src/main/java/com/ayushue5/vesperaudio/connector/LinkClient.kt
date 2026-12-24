@@ -162,10 +162,11 @@ class LinkClient(private val app: Context) {
             Hub.pcName = target.name
             Hub.changed()
             try {
+                val began = SystemClock.elapsedRealtime()
                 val saved = session(target, token)
                 if (saved != null) target = saved
                 token = null
-                delay = 500L
+                if (SystemClock.elapsedRealtime() - began > 5000) delay = 500L
             } catch (e: InterruptedException) {
                 return
             } catch (e: Exception) {

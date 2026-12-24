@@ -136,6 +136,7 @@ async function call(method, params) {
     return raw(method, params)
   }
   await ensure()
+  if (method === 'link.start') params = { dataDir: dataDir(), name: os.hostname() }
   return raw(method, params)
 }
 
