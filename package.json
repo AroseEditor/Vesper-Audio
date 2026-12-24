@@ -1,7 +1,7 @@
 {
   "name": "vesper-audio",
   "productName": "Vesper Audio",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "Virtual microphone, local AI noise cancellation and soundboard for Windows",
   "main": "src/main.js",
   "author": "Ayush.ue5",
@@ -13,7 +13,6 @@
     "helper": "cargo build --release --manifest-path helper/Cargo.toml",
     "test": "node scripts/test.js",
     "dist": "electron-builder --win nsis portable --publish never",
-    "build:df": "node scripts/build-df.js",
     "test:lowend": "node scripts/lowend.js",
     "core": "cargo build --release --manifest-path core/Cargo.toml"
   },

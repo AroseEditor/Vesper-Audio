@@ -14,13 +14,13 @@
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-5b6cff">
   <img alt="phone" src="https://img.shields.io/badge/phone-Android%2010%2B-2fe0b8">
   <img alt="runtime" src="https://img.shields.io/badge/runtime-Electron%2045%20%7C%20Rust%20%7C%20Kotlin-1f1f1f">
-  <img alt="inference" src="https://img.shields.io/badge/inference%20and%20training-100%25%20local-5b6cff">
+  <img alt="inference" src="https://img.shields.io/badge/inference-100%25%20local-5b6cff">
   <img alt="secure boot" src="https://img.shields.io/badge/Secure%20Boot-stays%20on-2fe0b8">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-2fe0b8">
 </p>
 
 ```
-                 +--> Personal / ClearCast / Basic noise cancelling --> gate --> loudness --> limiter -+
+                 +--> ClearCast / Basic noise cancelling --> gate --> loudness --> limiter -+
  PC microphone --+                                                                                     |
                  |                                                                                     v
  Phone microphone (Wi-Fi, encrypted) ------------------------------------------------------>  Vesper Audio Cable --> Discord, OBS, Zoom, games
@@ -34,22 +34,22 @@
 
 ## Contents
 
-1. [What's new in 2.0.3](#whats-new-in-203)
-2. [What's new in 2.0.2](#whats-new-in-202)
-3. [What's new in 2.0.1](#whats-new-in-201)
-4. [What's new in 2.0.0](#whats-new-in-200)
-5. [What it is](#what-it-is)
-6. [Screens](#screens)
-7. [Install and updates](#install-and-updates)
-8. [Quick start](#quick-start)
-9. [Vesper Audio Connector (Android)](#vesper-audio-connector-android)
-10. [Phone microphone](#phone-microphone)
-11. [Second monitor](#second-monitor)
-12. [Vesper Link: pairing, security and the network](#vesper-link-pairing-security-and-the-network)
-13. [Features](#features)
-14. [Noise cancellation modes](#noise-cancellation-modes)
-15. [Noise gate and loudness normalization](#noise-gate-and-loudness-normalization)
-16. [Train your voice model](#train-your-voice-model)
+1. [What's new in 2.0.4](#whats-new-in-204)
+2. [What's new in 2.0.3](#whats-new-in-203)
+3. [What's new in 2.0.2](#whats-new-in-202)
+4. [What's new in 2.0.1](#whats-new-in-201)
+5. [What's new in 2.0.0](#whats-new-in-200)
+6. [What it is](#what-it-is)
+7. [Screens](#screens)
+8. [Install and updates](#install-and-updates)
+9. [Quick start](#quick-start)
+10. [Vesper Audio Connector (Android)](#vesper-audio-connector-android)
+11. [Phone microphone](#phone-microphone)
+12. [Second monitor](#second-monitor)
+13. [Vesper Link: pairing, security and the network](#vesper-link-pairing-security-and-the-network)
+14. [Features](#features)
+15. [Noise cancellation modes](#noise-cancellation-modes)
+16. [Noise gate and loudness normalization](#noise-gate-and-loudness-normalization)
 17. [Latency and performance on low-end PCs](#latency-and-performance-on-low-end-pcs)
 18. [Reliable audio and diagnostics](#reliable-audio-and-diagnostics)
 19. [Vesper Audio Cable](#vesper-audio-cable)
@@ -63,6 +63,22 @@
 27. [Honest limits](#honest-limits)
 28. [Repository layout](#repository-layout)
 29. [Licenses and credits](#licenses-and-credits)
+
+---
+
+## What's new in 2.0.4
+
+Version 2.0.4 makes Vesper Audio hold up while a game is running, and removes the Personal model.
+
+| Change | What changed |
+| --- | --- |
+| **Survives games** | The Electron GPU process is off (it fought games for the GPU), a crashed window reloads itself, and crashes are written to `crash.log` in the app data folder. The renderer and audio process now run at high priority so a game cannot starve them. |
+| **Mic is retried, not dropped** | When a game grabs the microphone or Windows resets the audio devices, the engine retries every 2 seconds (backing off to 15 seconds) instead of staying stopped. Restarts are rate limited so a flapping device cannot cause a restart loop. |
+| **Cable never becomes your output** | If Windows makes the Vesper Audio Cable playback device your default output, Vesper Audio puts your last real output back. The playback side of the cable has to stay enabled because it feeds the virtual microphone, so it is kept out of the way, not disabled. |
+| **Personal removed** | The Personal model, the voice trainer and the 233 MB trainer download are gone. AI Noise Cancellation is now ClearCast only, with its strength slider. If the ClearCast model cannot load, RNNoise runs instead and the app says so. |
+| **Hardening** | Display mode requests are validated before they reach the elevated helper and the helper reads the last `--out` flag, the link accepts at most 24 simultaneous connections, a new phone cannot reuse the id of a paired phone, the app download server cannot start twice, `link.start` and settings writes only accept known values, and the phone's reconnect delay keeps growing when a connection dies quickly. |
+
+Not verified on real hardware: the game behaviour above was written from reading the code, not reproduced with Valorant or Marvel Rivals. If the app still stops, send `crash.log`.
 
 ---
 
@@ -126,7 +142,7 @@ Version 2.0.0 adds the phone, and trims the engine so it wastes less of a weak P
 | **Lighter on weak PCs** | The denoise worker drops stale frames instead of piling them up, meters run at 20 Hz and stop in the tray, the tray stops polling devices, only the renderer and audio processes get a small priority raise, the soundboard stream sleeps until used, and PCs with four cores or fewer get a steadier jitter buffer. See [Latency and performance](#latency-and-performance-on-low-end-pcs). |
 | **No automatic switching** | Vesper Audio never changes your noise cancelling mode behind your back. The mode you pick is the mode that runs. |
 
-Earlier releases: 1.3.0 added the [noise gate and loudness normalization](#noise-gate-and-loudness-normalization), 1.2.0 added the [personal voice model](#train-your-voice-model) and [Speex zero latency](#noise-cancellation-modes), 1.1.0 added the self-healing audio path.
+Earlier releases: 1.3.0 added the [noise gate and loudness normalization](#noise-gate-and-loudness-normalization), 1.2.0 added [Speex zero latency](#noise-cancellation-modes), 1.1.0 added the self-healing audio path.
 
 ---
 
@@ -140,7 +156,6 @@ Earlier releases: 1.3.0 added the [noise gate and loudness normalization](#noise
 | **vesper-helper.exe** (Rust) | Talks to Windows: lists endpoints, reads and writes the real Sound control panel properties, brands the cable, installs drivers, adds the firewall rule. |
 | **Vesper Audio Connector** (Android, Kotlin) | The phone side: QR scanner, discovery, secure link, microphone sender with mute, H.264 screen viewer. |
 | **Vesper Audio Cable** | A virtual speaker and microphone pair. It runs on the Microsoft-signed [VB-CABLE](https://vb-audio.com/Cable/) driver, renamed and re-iconed, so Secure Boot stays on. A self-signed Vesper driver is the advanced fallback. |
-| **Trainer package** | Optional 233 MB download used by **Train my voice**. |
 
 ---
 
@@ -153,15 +168,7 @@ Earlier releases: 1.3.0 added the [noise gate and loudness normalization](#noise
   </tr>
   <tr>
     <td><img src="docs/display.png" alt="Second Monitor"><br><sub>Second Monitor: your phones, quality, virtual display driver, pairing code, app download</sub></td>
-    <td><img src="docs/settings.png" alt="Settings"><br><sub>Settings: diagnostics, updates, drivers, voice model, phone link, paired phones, virtual display driver</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/presets.png" alt="Presets"><br><sub>AI presets with their measured delay</sub></td>
-    <td><img src="docs/train-result.png" alt="Validation result"><br><sub>Training result checked against the base model (stand-in speaker numbers)</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/train-choose.png" alt="Train your voice model"><br><sub>Train your voice model: English and Hindi, Light or Heavy</sub></td>
-    <td><img src="docs/train-record.png" alt="Recording"><br><sub>Recording: words light up as you read</sub></td>
+    <td><img src="docs/settings.png" alt="Settings"><br><sub>Settings: diagnostics, updates, drivers, phone link, paired phones, virtual display driver</sub></td>
   </tr>
   <tr>
     <td><img src="docs/properties.png" alt="Properties"><br><sub>Properties: live Windows control panel values</sub></td>
@@ -185,7 +192,7 @@ Download from the [latest release](https://github.com/AroseEditor/Vesper-Audio/r
 | `latest.yml`, `*.blockmap` | Update metadata read by the installer build. |
 | `VesperAudioCable-x64.zip` + `.sha256`, `VesperAudioCable.cer` | The fallback driver package. Only used when VB-CABLE cannot be installed. |
 
-Requirements: Windows 10 1903+ or Windows 11, x64, a microphone. For the phone features, an Android 10 or newer phone on the same Wi-Fi as the PC. Training needs the Microsoft Visual C++ Redistributable and about 1.5 GB of disk.
+Requirements: Windows 10 1903+ or Windows 11, x64, a microphone. For the phone features, an Android 10 or newer phone on the same Wi-Fi as the PC.
 
 The executables are not Authenticode signed, so SmartScreen may warn on first launch.
 
@@ -345,15 +352,14 @@ What is on the wire is only your audio and screen, to a phone you paired. Nothin
 | Phones | **+ Add phone mic**, the **Second Monitor** page, QR and code pairing, mute indicator, **Forget**. |
 | Properties | Format (rate, bits, channels), Levels, Listen to this device, Audio enhancements. All read and written on the real endpoint. |
 | Custom Audio Gain | 0 to 400 percent software gain per microphone (and per phone), saved per device. |
-| AI Noise Cancellation | Presets **Personal** and **ClearCast**. |
+| AI Noise Cancellation | **ClearCast** with a strength slider. Falls back to RNNoise if the model cannot load. |
 | Basic Noise Cancellation | **Speex**, **Speex zero latency** (0 ms) and **RNNoise**. Speex and RNNoise follow OBS Studio's `noise-suppress-filter.c`: 10 ms frames (480 samples at 48 kHz), Speex with the slider dB (-60 strongest to 0, default -30), RNNoise on 480-sample frames scaled by 32768, no makeup gain. Cannot be ticked while AI is on. |
 | Noise Gate | Threshold from -80 to -10 dB with a live open or closed label. |
 | Loudness Normalization | Quiet sounds and Loud sounds sliders, -60 to +10 dB each. |
-| Train my voice | English and Hindi tick boxes, guided recording, background training, automatic validation. |
 | Test and Hear Yourself | Plays the processed microphone to your chosen output for as long as it is ticked. |
 | Soundboard | Local MP3 files, maximum 40, played through the virtual microphone and your headphones. |
 | Record diagnostic | 30 seconds of raw microphone, processed audio and stats, saved to Documents. |
-| Settings | Open at login (hidden to tray), close to tray, updates, drivers, voice model, phone link, paired phones, virtual display driver, cable and monitor outputs. |
+| Settings | Open at login (hidden to tray), close to tray, updates, drivers, phone link, paired phones, virtual display driver, cable and monitor outputs. |
 | Persistence | Everything is saved to `settings.json` and restored on start. |
 
 ---
@@ -362,13 +368,12 @@ What is on the wire is only your audio and screen, to a phone you paired. Nothin
 
 | Mode | Engine | Delay (measured) | Notes |
 | --- | --- | --- | --- |
-| **Personal** (AI default) | DeepFilterNet3 low latency, 48 kHz, no lookahead, 36 MB. Built-in until you train it, then your fine-tuned copy. | 42 to 53 ms | A soft mask, never a gate. The heaviest mode: it needs about 7 to 13 ms of CPU per 10 ms of audio in this app. |
-| **ClearCast** (AI) | DPDFNet baseline, 16 kHz, 8.7 MB. Strength slider 0 to 100 percent (default 100). | 81 to 91 ms | Studio style cleanup, about 1.1 ms of CPU per 10 ms of audio. Strengths below 100 let some background noise through on purpose. |
+| **ClearCast** (AI default) | DPDFNet baseline, 16 kHz, 8.7 MB. Strength slider 0 to 100 percent (default 100). | 81 to 91 ms | Studio style cleanup, about 1.1 ms of CPU per 10 ms of audio. Strengths below 100 let some background noise through on purpose. |
 | **Speex zero latency** (Basic) | Speex runs on a side chain. Its per-band gains become a minimum-phase FIR filter applied to your live samples, with a fast override at the start of speech. | 0 ms | Slightly less precise at the start of words. |
 | **Speex** (Basic) | OBS-identical Speex. | 13 to 23 ms | |
 | **RNNoise** (Basic) | OBS-identical RNNoise. | 21 to 26 ms | |
 
-**Nothing switches by itself.** If the Personal model cannot start (for example its file is damaged) the app says so and runs the built-in model of the same family. It does not change modes because the CPU is busy.
+**Nothing switches by itself.** If the ClearCast model is missing or cannot start, the app says so and runs RNNoise until the model is available. It does not change modes because the CPU is busy.
 
 ---
 
@@ -398,29 +403,6 @@ The limiter after it still catches peaks. Measured on tones: Quiet +10 dB gave +
 
 ---
 
-## Train your voice model
-
-The idea: an unconditional denoiser has no idea who is talking. Fine-tuned on a few minutes of **your** speech, mixed with noise and with other people's speech that it is taught to treat as noise, it learns your voice, your room and your microphone. Nothing is sent anywhere. The model is a soft mask like the base model, so there is no gate, no lookahead and no added delay over the base model.
-
-1. **Settings, Train my voice** or the button under the AI preset. Tick **English**, **Hindi** or both, then **Light** (about 30 minutes) or **Heavy** (about 2 hours).
-2. **Record.** Per language: a passage in your normal voice (90 s of speech), quietly (60 s) and louder (60 s), then 120 s of free talk. About 9 minutes for both languages. Pause, skip a step or finish after 4 minutes.
-3. **Download.** The first time, the 233 MB trainer package is downloaded from the `trainer-v1` release, hash checked and unpacked under `%APPDATA%\Vesper Audio\trainer`.
-4. **Train** in the background at below normal priority with 2 to 6 threads.
-5. **Validate** on 15 percent of your recordings that never went into training. If your voice is cut more than the base model, or other voices are removed less, the base model stays. **Use it anyway** overrides.
-
-| What is trained | Value |
-| --- | --- |
-| Base | DeepFilterNet3 low latency (MIT or Apache-2.0), 9.7 million trainable parameters. A custom ONNX graph executor in PyTorch trains them directly. |
-| Optimiser | AdamW, learning rate 5e-5, warmup and cosine decay, batch of 12 clips of 1.5 s, about 4 s per step on an i7-12650H. |
-| Mixing | On the fly: your speech at -18 to +3 dB, noise at -5 to 30 dB SNR, 30 percent silent targets, 75 percent with another speaker at -5 to 15 dB, reverb only on the interferers. |
-| Corpus | 18 DEMAND noise recordings, 120 LibriSpeech dev-clean clips, 150 OpenSLR SLR104 Hindi-English clips. |
-
-Measured on one English stand-in speaker (LibriSpeech 1272, 393 s of speech, 360 steps): clean-speech cut 2.2 to 0.7 percent, another speaker at 5 dB cut 37.3 to 8.6 percent, other speakers alone reduced by 5.6 dB (base 0.2 dB). The gain is mostly that **your voice survives when someone else talks or the room is noisy**. Hindi and real users' voices have not been measured. The app runs the same comparison on your own held-out recordings.
-
----
-
-## Latency and performance on low-end PCs
-
 Measured in the repository harness on an i7-12650H, 3 runs per mode (the harness has about 10 ms of error). Mic to cable output, without the sound card:
 
 | Path | Delay |
@@ -429,7 +411,6 @@ Measured in the repository harness on an i7-12650H, 3 runs per mode (the harness
 | **Speex zero latency** | **0 ms** |
 | Speex | 13 to 23 ms |
 | RNNoise | 21 to 26 ms |
-| **Personal** | **42 to 53 ms** |
 | ClearCast | 81 to 91 ms |
 
 Windows adds the sound card's own latency on top (about 42 ms on this PC's speakers).
@@ -440,9 +421,8 @@ Windows adds the sound card's own latency on top (about 42 ms on this PC's speak
 | --- | --- |
 | Speex, Speex zero latency, RNNoise | well under 1 ms |
 | ClearCast | about 1.1 ms |
-| Personal (DeepFilterNet3 low latency) | about 7 to 13 ms |
 
-Personal is therefore at or beyond real time on many PCs, even good ones. **On a weak PC, pick ClearCast or a Basic mode.** The app does not switch for you.
+ClearCast and the Basic modes all stay well inside real time, so a game running next to the app has plenty of headroom.
 
 **What this release changes for weak PCs:**
 
@@ -524,7 +504,7 @@ None of the endpoint properties need administrator rights. Installing a driver, 
 
 A stand-in phone (`fakephone`, part of `core/`) speaks the same protocol as the Connector, so the whole PC side is tested without a phone.
 
-DNSMOS of the shipped base models (P.835, 6 clips from 3 speakers at 5 dB SNR with 11 ESC-50 noise types, 1.0.0 measurement): noisy input 2.06 overall, DeepFilterNet3 2.43, DPDFNet baseline (ClearCast) 3.00, clean reference 2.91.
+DNSMOS of the ClearCast base model (P.835, 6 clips from 3 speakers at 5 dB SNR with 11 ESC-50 noise types, 1.0.0 measurement): noisy input 2.06 overall, DPDFNet baseline (ClearCast) 3.00, clean reference 2.91.
 
 ---
 
@@ -536,7 +516,7 @@ flowchart LR
     M[getUserMedia mic] --> G[gain]
     PH[Phone worklet] --> G
     G --> D{mode}
-    D -->|Personal, ClearCast| W[AudioWorklet jitter buffer] <--> K[Worker: DFN3 WASM or ONNX Runtime WASM]
+    D -->|ClearCast| W[AudioWorklet jitter buffer] <--> K[Worker: ONNX Runtime WASM]
     D -->|RNNoise, Speex| R[AudioWorklet]
     D -->|Speex zero latency| Z[AudioWorklet: Speex gains to min-phase FIR]
     W --> DY[Worklet: noise gate and loudness]
@@ -558,7 +538,6 @@ flowchart LR
   CORE -->|encoded H.264| DISP[vesper-display.exe: capture and encode]
   CORE -->|PCM frames| Main
   Main --> H2[vesper-helper.exe]
-  Main --> TR[Trainer: python.exe, train.py]
   Main --> UP[electron-updater]
   H2 --> WIN[Windows audio, displays, drivers, firewall]
 ```
@@ -573,11 +552,10 @@ flowchart LR
 
 ## Build from source
 
-Prerequisites: Node 22, Rust stable, `rustup target add wasm32-unknown-unknown`, `cargo install wasm-bindgen-cli --version 0.2.92 --locked`. For the Android app: JDK 17, the Android SDK (platform 36, build tools 36.0.0) and Gradle 8.14.
+Prerequisites: Node 22 and Rust stable. For the Android app: JDK 17, the Android SDK (platform 36, build tools 36.0.0) and Gradle 8.14.
 
 ```powershell
 npm ci
-npm run build:df
 npm run helper
 npm run core
 npm start
@@ -587,7 +565,6 @@ npm run dist
 
 | Script | Does |
 | --- | --- |
-| `build:df` | Clones DeepFilterNet at a pinned commit, builds its WASM with SIMD, downloads and checks the full and the low latency model. |
 | `helper` | Builds `vesper-helper.exe` with Cargo. |
 | `core` | Builds `vesper-core.exe`, `vesper-display.exe` and the stand-in phone `fakephone.exe` in release mode. Needed before `npm test` runs the phone checks, and before `npm run dist`. |
 | `start` | Runs the app. In this repo's shell `ELECTRON_RUN_AS_NODE` must be unset. |
@@ -603,13 +580,11 @@ gradle assembleRelease testReleaseUnitTest
 
 Without the signing variables the release build is signed with the debug key, which is fine for trying it. With `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` set it signs with your key. Copy the APK to `android-dist/Vesper-Audio-Connector.apk` before `npm run dist` to bundle it.
 
-Running the core by hand and the trainer:
+Running the core by hand:
 
 ```powershell
 core\target\release\fakephone.exe --qr "<vesper://pair... from the app>" --mode display --seconds 10 --dump screen.h264
 core\target\release\vesper-display.exe --seconds 4 --dump screen.h264
-python training/train.py --base DeepFilterNet3_ll_onnx.tar.gz --clean my_recordings --noise corpus/noise --speech corpus/speech --out personal.tar.gz --steps 360
-python tools/build-trainer.py --out build/trainer --corpus build/corpus
 ```
 
 The fallback audio driver needs the Windows Driver Kit and Visual Studio 2022. It is built by CI (`windows-2022`), not locally.
@@ -624,35 +599,33 @@ The fallback audio driver needs the Windows Driver Kit and Visual Studio 2022. I
 | --- | --- |
 | `driver` | WDK build, sign `.sys`, regenerate and sign `.cat`, zip with the certificate, SHA-256 file |
 | `android` | Gradle build of the Connector, JVM unit tests, `apksigner` check, `Vesper-Audio-Connector.apk` and its SHA-256 |
-| `app` | DeepFilterNet WASM, Rust helper and link component (with their tests), NSIS installer and portable exe with the APK inside, update metadata |
+| `app` | Rust helper and link component (with their tests), NSIS installer and portable exe with the APK inside, update metadata |
 | `publish` | One GitHub release with all assets. A tag with a dash (for example `v2.1.0-rc.1`) is published as a pre-release |
 
 ```powershell
-git tag v2.0.2
-git push origin v2.0.2
+git tag v2.0.4
+git push origin v2.0.4
 ```
 
 Repository secrets used by the `android` job: `ANDROID_KEYSTORE_B64` (the base64 of the keystore), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Keep an offline backup of the keystore: without it the app can no longer be updated over an installed copy. Manual runs (`workflow_dispatch`) take `target` (`all`, `driver`, `app`, `android`) and `publish` (default false), so a build can be checked without releasing.
 
-Two pre-releases hold large files the app downloads: `models-v1` (the speaker model from 1.1.0) and `trainer-v1` (the trainer package). Both are pre-releases so the updater's "latest" lookup never picks them up.
+The pre-release `models-v1` holds a large file the app can download. It is a pre-release so the updater's "latest" lookup never picks it up.
 
 ---
 
 ## Data and privacy
 
-Everything runs on your PC and your own network. The only internet traffic is downloads: the VB-CABLE package from vb-audio.com, the virtual display driver package from its GitHub release, the fallback driver, the trainer package, models, and release lookups for updates. No telemetry. Phone audio and the screen go only to phones you paired, encrypted, over your local network.
+Everything runs on your PC and your own network. The only internet traffic is downloads: the VB-CABLE package from vb-audio.com, the virtual display driver package from its GitHub release, the fallback driver, models, and release lookups for updates. No telemetry. Phone audio and the screen go only to phones you paired, encrypted, over your local network.
 
 | Path (`%APPDATA%\Vesper Audio`) | Content |
 | --- | --- |
-| `settings.json` | All settings and which personal model is active |
+| `settings.json` | All settings |
 | `link/identity.cert`, `link/identity.key` | This PC's link certificate and its private key |
 | `link/paired.json` | Paired phones: name, model and certificate fingerprint |
 | `voice/train`, `voice/val` | Your voice recordings, wiped when you record again |
-| `models/personal-<id>.tar.gz` | Your trained model |
-| `trainer/pack` | Unpacked trainer package (about 530 MB) |
 | `sounds/` | Copies of your soundboard files |
 
-On the phone, the pairing key lives in the Android Keystore and the paired PC (address, fingerprint, name) in the app's private storage. `Documents\Vesper Audio Diagnostics` holds diagnostic recordings you made. `C:\VirtualDisplayDriver` holds the virtual display driver's settings. Delete `voice/`, `trainer/`, `link/` and the `personal-*` files to forget your voice and your phones.
+On the phone, the pairing key lives in the Android Keystore and the paired PC (address, fingerprint, name) in the app's private storage. `Documents\Vesper Audio Diagnostics` holds diagnostic recordings you made. `C:\VirtualDisplayDriver` holds the virtual display driver's settings. Delete `link/` to forget your phones.
 
 ---
 
@@ -676,9 +649,9 @@ On the phone, the pairing key lives in the Android Keystore and the paired PC (a
 | Black or confusing screens after a graphics driver update | Remove the virtual display driver (Settings, Uninstall) and reinstall it. |
 | Vesper Audio Cable not in other apps | Check the banner on Home. Install not finished: press **Install**. Restart needed: press **Restart**. |
 | Cable still says VB-Audio | Restart the app. Branding finishes on launch for a cable that Vesper installed. |
-| My voice is delayed | Personal is about 45 ms and ClearCast about 90 ms. Use **Speex zero latency** for none. |
-| Audio crackles or lags on a weak PC | Pick ClearCast or a Basic mode. Personal needs the most CPU. |
-| Training exits with code 3221225781 | Windows is missing the Microsoft Visual C++ Redistributable. Install the current x64 version. |
+| My voice is delayed | ClearCast is about 90 ms. Use **Speex zero latency** for none. |
+| Audio stops or the app closes when a game starts | Update to 2.0.4. The engine now retries when a game takes the microphone. If it still happens, send `crash.log` from `%APPDATA%\Vesper Audio`. |
+| Games play no sound after installing the cable | Windows made Vesper Audio Cable your default output. 2.0.4 puts your real output back by itself. The cable's playback device cannot be disabled because it feeds the virtual microphone. |
 | Echo or feedback | **Test and Hear Yourself** is on with speakers. Use headphones or untick it. |
 | Updates say "installed builds only" | You are running from source. Updates apply to the installer and portable builds. |
 
@@ -693,9 +666,8 @@ On the phone, the pairing key lives in the Android Keystore and the paired PC (a
 * **The native audio engine that was planned is not in 2.0.x.** Bluetooth is used only for the pairing step after a QR scan, not for discovering phones or carrying audio. Discovery uses mDNS, the QR code, a typed address and the six-digit code.
 * **The Bluetooth pairing step was tested with a stand-in phone and by checking that the PC service starts, not with a real phone.** Whether a particular phone and Windows Bluetooth adapter accept the connection is unverified. When it fails the phone falls back to Wi-Fi.
 * The phone microphone uses PCM audio and Android's standard recorder, not a compressed codec or the lowest-latency native recorder.
-* **Personal is the most expensive mode** (about 7 to 13 ms of CPU per 10 ms of audio here). On a weak PC it will crackle, and the app will not switch for you. Pick ClearCast or a Basic mode.
-* The base models are open source and were not trained by this project. There is no head-to-head claim against NVIDIA Broadcast or any commercial product.
-* **The personal voice model quality numbers come from one English speaker** used as a stand-in. Hindi and real users have not been measured.
+* **Game behaviour was not reproduced.** The 2.0.4 fixes for games were written from reading the code and have not been run against Valorant, Marvel Rivals or any anti-cheat.
+* The base model is open source and was not trained by this project. There is no head-to-head claim against NVIDIA Broadcast or any commercial product.
 * The noise gate has no lookahead, so the first few milliseconds of a word after silence can be softened. Loudness normalization was measured on tones and one synthetic voice.
 * The in-app updater was not tested end to end until the first update from a published version.
 * There is no Microsoft-signed Vesper driver. The default cable is VB-CABLE, signed by Microsoft. The Vesper kernel loopback is signed with a self-signed certificate and has not been exercised on the author's PC (Secure Boot on).
@@ -716,7 +688,7 @@ proto/vectors.json              protocol test vectors shared by the Rust and Kot
 scripts/                        vendor.js, build-df.js, zero-speex.part.js, test.js, lowend.js
 src/main.js, preload.js         Electron main process, tray, IPC, priority and power handling
 src/core.js, apk.js, display.js link component supervisor, APK server, virtual display driver install
-src/trainer.js, wav.js          trainer download, training child process, validation, recordings
+src/wav.js                      diagnostic recording writer
 src/updater.js, driver.js, models.js, winaudio.js   updates, driver and model downloaders, helper wrapper
 src/ui/engine.js                audio graph, health monitor, phone input
 src/ui/phones.js                pairing, Add phone mic, Second Monitor page, Settings rows
@@ -724,9 +696,7 @@ src/ui/phone.worklet.js         phone microphone playout with jitter buffer
 src/ui/dynamics.worklet.js      noise gate and loudness normalization
 src/ui/limit.worklet.js         limiter
 src/ui/denoise.worklet.js, denoise.worker.js   jitter buffer and denoiser worker
-src/ui/personal.js, diag.js     training dialog and diagnostic recorder
-training/                       onnxexec.py, dfn.py, data.py, losses.py, train.py, evaluate.py, build_corpus.py
-tools/build-trainer.py          builds the trainer package
+src/ui/diag.js                  diagnostic recorder
 ```
 
 ---
@@ -738,9 +708,7 @@ This project: MIT (see [LICENSE](LICENSE)). Developed by Ayush.ue5.
 | Component | License |
 | --- | --- |
 | Electron, ONNX Runtime, electron-updater | MIT |
-| DeepFilterNet (base model and runtime) | MIT or Apache-2.0 |
 | DPDFNet (Ceva-IP, ClearCast) | Apache-2.0 |
-| PyTorch, NumPy, ONNX (trainer package) | BSD-3-Clause, BSD-3-Clause, Apache-2.0 |
 | @sapphi-red/web-noise-suppressor, RNNoise, SpeexDSP | MIT, BSD-3-Clause |
 | Virtual Display Driver (VirtualDrivers, MikeTheTech), signed by the SignPath Foundation | MIT |
 | rustls, rcgen, aes-gcm, sha2, mdns-sd, if-addrs, serde and the windows crate | Apache-2.0 or MIT |
@@ -752,6 +720,6 @@ This project: MIT (see [LICENSE](LICENSE)). Developed by Ayush.ue5.
 | Inter font | OFL-1.1 |
 | Lucide icons | ISC |
 
-Data in the trainer package (`corpus/LICENSES.txt` has the same list): DEMAND noise database (CC BY 4.0), LibriSpeech dev-clean (CC BY 4.0), OpenSLR SLR104 Hindi-English code-switching test set (CC BY-SA 4.0). Microsoft DNSMOS and ESC-50 were used for benchmarking only and are not redistributed.
+Microsoft DNSMOS and ESC-50 were used for benchmarking only and are not redistributed.
 
 The files under `driver/Source` keep their original headers and notices as required by the upstream licenses.
